@@ -126,9 +126,9 @@ public final class TraktManager: APIClient, @unchecked Sendable {
          across all sharing managers. Use this to construct a sibling manager whose
          only difference is the underlying `URLSession`.
        - errorHandler: Decides whether each failed request is retried, fails, or stops a
-         paged fetch. Defaults to `APIClient.defaultErrorHandler()`, which waits out a rate
-         limit up to 3 times; pass `APIClient.defaultErrorHandler(retryLimit:)` for another
-         limit. A route can replace it with `errorHandler(_:)`.
+         paged fetch. Defaults to `APIClient.defaultErrorHandler()`, which sends a
+         rate-limited request up to 3 times; pass `APIClient.defaultErrorHandler(retryLimit:)`
+         for another limit. A route can replace it with `errorHandler(_:)`.
      */
     public init(
         session: URLSession = URLSession(configuration: .default),

@@ -11,7 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`errorHandler`, passed to `TraktManager(…errorHandler:)`**, decides what happens to every failed
   request the manager sends: retry it after a delay (`.retry(after:)`), throw its error (`.fail`),
   or throw and stop a paged fetch (`.stop`). It receives SwiftAPIClient's `RequestFailure`, with the
-  request, the response, its body, the error `TraktResponseHandler` threw and the attempt number.
+  request, the response, its body, the error and the attempt number. The error is the one
+  `TraktResponseHandler` threw, or the `URLSession` error when no response arrived, in which case
+  the response and body are `nil`.
   It defaults to `APIClient.defaultErrorHandler()`, so a manager created without one behaves as
   before. Set it once here rather than on each request; a single route can still replace it with
   `errorHandler(_:)`. To change only the retry limit, pass
