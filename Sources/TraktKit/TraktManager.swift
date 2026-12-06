@@ -125,6 +125,10 @@ public final class TraktManager: APIClient, @unchecked Sendable {
          as the manager that originally created it, and refresh attempts are coalesced
          across all sharing managers. Use this to construct a sibling manager whose
          only difference is the underlying `URLSession`.
+       - errorHandler: Decides whether each failed request is retried, fails, or stops a
+         paged fetch. Defaults to `APIClient.defaultErrorHandler()`, which waits out a rate
+         limit up to 3 times; pass `APIClient.defaultErrorHandler(retryLimit:)` for another
+         limit. A route can replace it with `errorHandler(_:)`.
      */
     public init(
         session: URLSession = URLSession(configuration: .default),
@@ -134,7 +138,8 @@ public final class TraktManager: APIClient, @unchecked Sendable {
         redirectURI: String,
         userAgent: String,
         authStorage: any TraktAuthentication = KeychainTraktAuthentication(),
-        sharedAuthCoordinator: AuthCoordinator? = nil
+        sharedAuthCoordinator: AuthCoordinator? = nil,
+        errorHandler: @escaping @Sendable (RequestFailure) -> FailureResponse = APIClient.defaultErrorHandler()
     ) {
         self.environment = environment
         self.clientId = clientId
@@ -151,7 +156,8 @@ public final class TraktManager: APIClient, @unchecked Sendable {
             ],
             // Trakt's pagination header names match SwiftAPIClient's defaults.
             paginationHeaders: .default,
-            responseHandler: TraktResponseHandler()
+            responseHandler: TraktResponseHandler(),
+            errorHandler: errorHandler
         )
 
         let coordinator = sharedAuthCoordinator ?? AuthCoordinator(
@@ -180,6 +186,9 @@ public final class TraktManager: APIClient, @unchecked Sendable {
     ///     when `sharedAuthCoordinator` is not provided. Ignored otherwise.
     ///   - sharedAuthCoordinator: An existing `AuthCoordinator` to share auth state with.
     ///     See the synchronous initializer for details.
+    ///   - errorHandler: Decides whether each failed request is retried, fails, or stops a
+    ///     paged fetch. Defaults to `APIClient.defaultErrorHandler()`. See the synchronous
+    ///     initializer for details.
     public init(
         session: URLSession = URLSession(configuration: .default),
         environment: TraktEnvironment = .production,
@@ -188,7 +197,8 @@ public final class TraktManager: APIClient, @unchecked Sendable {
         redirectURI: String,
         userAgent: String,
         authStorage: any TraktAuthentication = KeychainTraktAuthentication(),
-        sharedAuthCoordinator: AuthCoordinator? = nil
+        sharedAuthCoordinator: AuthCoordinator? = nil,
+        errorHandler: @escaping @Sendable (RequestFailure) -> FailureResponse = APIClient.defaultErrorHandler()
     ) async {
         self.environment = environment
         self.clientId = clientId
@@ -205,7 +215,8 @@ public final class TraktManager: APIClient, @unchecked Sendable {
             ],
             // Trakt's pagination header names match SwiftAPIClient's defaults.
             paginationHeaders: .default,
-            responseHandler: TraktResponseHandler()
+            responseHandler: TraktResponseHandler(),
+            errorHandler: errorHandler
         )
 
         let coordinator = sharedAuthCoordinator ?? AuthCoordinator(

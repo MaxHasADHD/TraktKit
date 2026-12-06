@@ -1,13 +1,13 @@
 {
-  "originHash" : "9fdd282947bd864b53f2dc0ec8edc92641031db6dfbc78cd0a608b4952396290",
+  "originHash" : "110ca61825ae518410586b0718a09fa228e98227658fcd8058057cce87a583a6",
   "pins" : [
     {
       "identity" : "swiftapiclient",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MaxHasADHD/SwiftAPIClient.git",
       "state" : {
-        "revision" : "af35eb6700e4f2b2aabf9e0cdb639116c820bb89",
-        "version" : "1.8.0"
+        "revision" : "7c8055f6c466d5f2dd62ffc16870e0aa8d4e9d8a",
+        "version" : "1.9.0"
       }
     }
   ],

@@ -8,6 +8,7 @@
 import Foundation
 import Testing
 import SwiftAPIClient
+import os
 @testable import TraktKit
 
 extension TraktTestSuite {
@@ -88,7 +89,7 @@ extension TraktTestSuite {
             try await suite.mock(.GET, urlString, result: .success(Data()), httpCode: 201)
 
             let request = URLRequest(url: url)
-            let (_, response) = try await traktManager.fetchData(request: request, retryLimit: 2)
+            let (_, response) = try await traktManager.fetchData(request: request)
             let httpHeader = try #require(response as? HTTPURLResponse)
             #expect(httpHeader.statusCode == 201)
         }
@@ -102,8 +103,74 @@ extension TraktTestSuite {
             let request = URLRequest(url: url)
 
             await #expect(throws: SwiftAPIClient.APIError.methodNotAllowed, performing: {
-                try await traktManager.fetchData(request: request, retryLimit: 2)
+                try await traktManager.fetchData(request: request)
             })
+        }
+
+        @Test("An error handler given to the async initializer decides its requests' failures")
+        func errorHandlerFromAsyncInitializer() async throws {
+            let failures = OSAllocatedUnfairLock<[RequestFailure]>(initialState: [])
+            let manager = await TraktManager(
+                session: suite.mockSession.urlSession,
+                clientId: "",
+                redirectURI: "",
+                userAgent: "myapp/1.0.0",
+                authStorage: TraktMockAuthStorage(accessToken: "", refreshToken: "", expirationDate: .distantFuture),
+                errorHandler: { failure in
+                    failures.withLock { $0.append(failure) }
+                    return .fail
+                }
+            )
+
+            try await expectRateLimitFails(using: manager, path: "error_handler_async_init", recordedIn: failures)
+        }
+
+        @Test("An error handler given to the synchronous initializer decides its requests' failures")
+        func errorHandlerFromSynchronousInitializer() async throws {
+            let failures = OSAllocatedUnfairLock<[RequestFailure]>(initialState: [])
+            let manager = synchronouslyInitializedManager(errorHandler: { failure in
+                failures.withLock { $0.append(failure) }
+                return .fail
+            })
+
+            try await expectRateLimitFails(using: manager, path: "error_handler_sync_init", recordedIn: failures)
+        }
+
+        /// From an async context Swift picks the async initializer, so the synchronous one is
+        /// called from here.
+        private func synchronouslyInitializedManager(
+            errorHandler: @escaping @Sendable (RequestFailure) -> FailureResponse
+        ) -> TraktManager {
+            TraktManager(
+                session: suite.mockSession.urlSession,
+                clientId: "",
+                redirectURI: "",
+                userAgent: "myapp/1.0.0",
+                authStorage: TraktMockAuthStorage(accessToken: "", refreshToken: "", expirationDate: .distantFuture),
+                errorHandler: errorHandler
+            )
+        }
+
+        /// The default error handler would wait out the 429 and receive the 201; a handler that
+        /// answers `.fail` makes the request throw the rate limit instead.
+        private func expectRateLimitFails(
+            using manager: TraktManager,
+            path: String,
+            recordedIn failures: OSAllocatedUnfairLock<[RequestFailure]>
+        ) async throws {
+            let urlString = "https://api.trakt.tv/\(path)"
+            let url = try #require(URL(string: urlString))
+            try await suite.mock(.GET, urlString, result: .success(Data()), httpCode: 429, headers: [.retry(1)])
+            try await suite.mock(.GET, urlString, result: .success(Data()), httpCode: 201)
+
+            await #expect(throws: SwiftAPIClient.APIError.retry(after: 1)) {
+                try await manager.fetchData(request: URLRequest(url: url))
+            }
+
+            let recorded = failures.withLock { $0 }
+            #expect(recorded.count == 1)
+            #expect(recorded.first?.response?.statusCode == 429)
+            #expect(recorded.first?.attempt == 1)
         }
 
         @Test func fetchPaginatedResults() async throws {

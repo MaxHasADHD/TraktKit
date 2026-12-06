@@ -5,6 +5,26 @@ All notable changes to TraktKit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.0]
+
+### Added
+- **`errorHandler`, passed to `TraktManager(…errorHandler:)`**, decides what happens to every failed
+  request the manager sends: retry it after a delay (`.retry(after:)`), throw its error (`.fail`),
+  or throw and stop a paged fetch (`.stop`). It receives SwiftAPIClient's `RequestFailure`, with the
+  request, the response, its body, the error `TraktResponseHandler` threw and the attempt number.
+  It defaults to `APIClient.defaultErrorHandler()`, so a manager created without one behaves as
+  before. Set it once here rather than on each request; a single route can still replace it with
+  `errorHandler(_:)`. To change only the retry limit, pass
+  `APIClient.defaultErrorHandler(retryLimit:)`.
+
+### Changed
+- Requires SwiftAPIClient 1.9.0, for error handlers. Its `retryLimit:` parameters on `perform`,
+  `fetchData`, `fetchAllPages`, `pagedResults` and `EmptyRoute.perform` are deprecated: set the limit
+  with `TraktManager(…errorHandler: APIClient.defaultErrorHandler(retryLimit:))`, or on one route
+  with `.errorHandler(APIClient.defaultErrorHandler(retryLimit:))`.
+- A rate-limited request now waits exactly as long as Trakt's `Retry-After` header says before it is
+  sent again; SwiftAPIClient 1.9.0 no longer adds a random 0–30 seconds to the wait.
+
 ## [3.13.0] - 2026-10-22
 
 ### Changed
