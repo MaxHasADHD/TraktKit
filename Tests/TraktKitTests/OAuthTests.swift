@@ -525,6 +525,70 @@ extension TraktTestSuite {
         }
     }
 
+    @Test("A 502, 503 or 504 from the token endpoint is an outage, not a rejected refresh token", arguments: [502, 503, 504])
+    func gatewayErrorDuringProactiveRefreshIsNotAnAuthError(statusCode: Int) async throws {
+        // Trakt never judged the refresh token, so the user must not be sent back
+        // through sign-in and the stored tokens must survive for the next attempt.
+        let authStorage = TraktMockAuthStorage(
+            accessToken: "at",
+            refreshToken: "rt",
+            expirationDate: Date(timeIntervalSinceNow: 30 * 60)
+        )
+        let traktManager = await TraktManager(
+            session: suite.mockSession.urlSession,
+            clientId: "",
+            clientSecret: "",
+            redirectURI: "",
+            userAgent: "myapp/1.0.0",
+            authStorage: authStorage
+        )
+        _ = try? await traktManager.refreshCurrentAuthState()
+
+        try await suite.mock(.POST, "https://auth.trakt.tv/oauth/token", result: .success(Data()), httpCode: statusCode, reusable: true)
+
+        await #expect(throws: TraktError.serviceUnavailable) {
+            _ = try await traktManager.currentUser().settings().perform()
+        }
+
+        let storedState = try #require(await authStorage.getCurrentState())
+        #expect(storedState.accessToken == "at")
+        #expect(storedState.refreshToken == "rt")
+        #expect(traktManager.isSignedIn == true)
+    }
+
+    @Test(
+        "A token request that cannot reach Trakt is not a rejected refresh token",
+        arguments: [URLError.Code.notConnectedToInternet, .timedOut]
+    )
+    func transportFailureDuringProactiveRefreshIsNotAnAuthError(code: URLError.Code) async throws {
+        let authStorage = TraktMockAuthStorage(
+            accessToken: "at",
+            refreshToken: "rt",
+            expirationDate: Date(timeIntervalSinceNow: 30 * 60)
+        )
+        let traktManager = await TraktManager(
+            session: suite.mockSession.urlSession,
+            clientId: "",
+            clientSecret: "",
+            redirectURI: "",
+            userAgent: "myapp/1.0.0",
+            authStorage: authStorage
+        )
+        _ = try? await traktManager.refreshCurrentAuthState()
+
+        try await suite.mock(.POST, "https://auth.trakt.tv/oauth/token", result: .failure(URLError(code)), reusable: true)
+
+        let error = await #expect(throws: URLError.self) {
+            _ = try await traktManager.currentUser().settings().perform()
+        }
+        #expect(error?.code == code)
+
+        let storedState = try #require(await authStorage.getCurrentState())
+        #expect(storedState.accessToken == "at")
+        #expect(storedState.refreshToken == "rt")
+        #expect(traktManager.isSignedIn == true)
+    }
+
     @Test("A Cloudflare error from the token endpoint is not an auth error")
     func cloudflareErrorDuringRefreshIsNotAnAuthError() async throws {
         let authStorage = TraktMockAuthStorage(accessToken: "old", refreshToken: "rt", expirationDate: .distantPast)
